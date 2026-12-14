@@ -225,6 +225,7 @@ let ready = false;
 let frameId = null;
 let lastTime = null;
 let interacted = false;
+let warmedUp = false; // card, names and fonts decoded; checked before the flaps move
 
 // While tick() is animating the scroll it already calls paint() and
 // renderControls() each frame; the scroll events it causes need not repeat them.
@@ -301,6 +302,9 @@ function advancePhase() {
       setPhase('glow', glowDuration(), { unfoldMs: autoUnfoldMs });
       break;
     case 'glow':
+      // The glow gives the card artwork time to finish warming up. In the rare
+      // case it has not, hold here (seal fully lit) rather than stutter.
+      if (!warmedUp) break;
       if (glow) glow.style.opacity = '1';
       seal.classList.add('lit');
       setPhase('unfold', motionDuration(phase.unfoldMs ?? autoUnfoldMs));
@@ -496,13 +500,15 @@ async function initializePlayback() {
 
   try {
     await envelopeReady;
-    await withTimeout(warmups, 3000);
   } catch {
     // Guests can still read the invitation when a cover image is unavailable.
     intro.setAttribute('data-envelope-unavailable', '');
     setPhase('manual');
     stopPlayback();
   }
+
+  // Warm-up runs during the wait and the glow instead of delaying them.
+  withTimeout(warmups, 3000).then(() => { warmedUp = true; });
 
   ready = true;
   if (!interacted && playing) {
