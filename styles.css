@@ -24,6 +24,9 @@ body {
   background: var(--paper) url("assets/paper.webp") repeat;
 }
 
+
+
+
 h1, h2, h3, p {
   margin: 0;
 }
@@ -86,7 +89,11 @@ button:focus-visible {
   container-type: inline-size;
   font: 400 clamp(.8rem, min(2.35vw, 2svh), 1.05rem)/1.35 "Lora", Georgia, serif;
   color: #58352f;
-  opacity: 0; /* app.js reveals the text as the envelope opens. */
+  /* app.js reveals the text as the envelope opens. Near-zero (not 0) keeps the
+     text painted and rasterised from the start, so it does not have to be
+     built for the first time halfway through the opening animation. */
+  opacity: .001;
+  will-change: opacity;
 }
 
 .card .wedding-details p {
@@ -137,7 +144,7 @@ button:focus-visible {
   height: auto;
   margin-inline: auto;
   clip-path: inset(40% 42% 39% 42%);
-  filter: sepia(.22) saturate(1.55) contrast(1.08)
+  filter: sepia(.22) saturate(.9) contrast(1.08)
     drop-shadow(.75px 0 0 rgba(151, 106, 43, .65))
     drop-shadow(-.75px 0 0 rgba(151, 106, 43, .65));
 }
@@ -172,6 +179,10 @@ button:focus-visible {
 
 .envelope {
   perspective: 1400px;
+}
+
+.cover {
+  will-change: opacity;
 }
 
 .flap {
@@ -244,6 +255,9 @@ button:focus-visible {
   padding: 0;
   pointer-events: auto;
   filter: drop-shadow(1px 5px 4px #634a3970);
+  /* Keep the filtered seal on its own layer so scaling it does not
+     re-run the SVG/drop-shadow filters on every frame. */
+  will-change: transform;
 }
 
 .seal > img {
