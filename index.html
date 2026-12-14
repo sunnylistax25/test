@@ -17,6 +17,7 @@
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="1200">
   <title>The Wedding Invitation</title>
+  <script>document.documentElement.classList.add("envelope-pending")</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preload" as="image" href="assets/paper.webp">
@@ -46,7 +47,7 @@
 <body>
 <main>
 <section class="intro" id="intro" aria-label="Wedding invitation">
-<div class="stage">
+<div class="stage" data-envelope-loading>
   <article class="card">
     <div class="wedding-details">
       <blockquote class="wedding-verse">
@@ -83,14 +84,14 @@
     </div>
   </article>
 <div class="envelope" aria-hidden="true">
-  <img class="flap side left" src="assets/side.webp" fetchpriority="high" alt="">
-  <div class="flap side right"><img src="assets/side.webp" fetchpriority="high" alt=""></div>
-  <img class="flap bottom" src="assets/bottom.webp" fetchpriority="high" alt="">
-  <img class="flap top" src="assets/top.webp" fetchpriority="high" alt="">
+  <img class="flap side left" src="assets/side.webp" decoding="sync" fetchpriority="high" alt="">
+  <div class="flap side right"><img src="assets/side.webp" decoding="sync" fetchpriority="high" alt=""></div>
+  <img class="flap bottom" src="assets/bottom.webp" decoding="sync" fetchpriority="high" alt="">
+  <img class="flap top" src="assets/top.webp" decoding="sync" fetchpriority="high" alt="">
 </div>
 <div class="cover">
   <div class="mast"><p class="caps">The wedding of</p><p class="covernames pair"></p></div>
-  <button class="seal" type="button" aria-label="Open the invitation"><img src="assets/seal.webp" width="1254" height="1254" fetchpriority="high" alt="">
+  <button class="seal" type="button" aria-label="Open the invitation"><img src="assets/seal.webp" width="1254" height="1254" decoding="sync" fetchpriority="high" alt="">
     <svg class="seal-flower" viewBox="0 0 300 300" aria-hidden="true" focusable="false">
       <defs>
         <filter id="gold-wax" color-interpolation-filters="sRGB">
@@ -107,6 +108,37 @@
     </svg>
   </button>
 </div>
+<script>
+/* Show the first screen the moment all of its artwork is present, as one unit.
+   Cached images: this runs before the first paint, so there is no delay.
+   Uncached images: nothing half-drawn is ever shown. */
+(function () {
+  var stage = document.currentScript.parentNode, left = 0, shown = false;
+  function reveal() {
+    if (shown) return;
+    shown = true;
+    stage.removeAttribute('data-envelope-loading');
+    document.documentElement.classList.remove('envelope-pending');
+  }
+  function done() { if (--left <= 0) reveal(); }
+  function track(img) {
+    if (img.complete) return;
+    left++;
+    img.addEventListener('load', done, { once: true });
+    img.addEventListener('error', done, { once: true });
+  }
+  [].forEach.call(stage.querySelectorAll('.envelope img, .seal > img'), track);
+  // The paper and card backgrounds are CSS images, so wait for them too;
+  // the reveal then contains no part that is still arriving.
+  ['assets/paper.webp', 'assets/card.webp'].forEach(function (src) {
+    var img = new Image();
+    img.src = src;
+    track(img);
+  });
+  if (!left) reveal();
+  setTimeout(reveal, 4000);
+})();
+</script>
 </div>
 </section>
 <div class="pages">

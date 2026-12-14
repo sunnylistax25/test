@@ -154,6 +154,21 @@ button:focus-visible {
 }
 
 /* 3. ENVELOPE AND WAX SEAL */
+/* Plain white while the first screen loads, like a freshly opened tab.
+   index.html adds .envelope-pending first thing and removes it on reveal,
+   so guests go from white straight to the finished envelope. */
+html.envelope-pending,
+html.envelope-pending body,
+html.envelope-pending .intro .stage {
+  background: #fff;
+}
+
+/* Nothing but white may show until the reveal. */
+html.envelope-pending .intro > *,
+html.envelope-pending .pages {
+  visibility: hidden;
+}
+
 .stage[data-envelope-loading] > .card {
   visibility: hidden;
 }
