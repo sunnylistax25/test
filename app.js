@@ -173,6 +173,9 @@ if (venueArch) {
 const glow = seal.querySelector('.seal-flower');
 const controls = document.createElement('nav');
 controls.className = 'inv-progress';
+// Hidden from the start: the dock only belongs to page 2 onward, and
+// renderControls() reveals it once the invitation card is reached.
+controls.hidden = true;
 controls.setAttribute('aria-label', 'Invitation playback and navigation');
 controls.innerHTML = `
   <div class="inv-progress-track" role="group" aria-label="Invitation pages">
@@ -508,6 +511,7 @@ async function initializePlayback() {
   }
   paint();
   stage.removeAttribute('data-envelope-loading');
+  document.documentElement.classList.remove('envelope-pending');
   renderControls();
   requestTick();
 
