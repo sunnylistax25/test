@@ -53,7 +53,8 @@ const clamp = n => Math.max(0, Math.min(1, n));
 const intro = $('.intro');
 const stage = $('.stage');
 const cover = $('.cover');
-const layers = ['top', 'bottom', 'left', 'right'].map(n => $('.flap.' + n));
+const flapNames = ['top', 'bottom', 'left', 'right'];
+const layers = flapNames.map(name => $('.flap.' + name));
 const openDistance = () => Math.max(0,
   intro.getBoundingClientRect().height - stage.getBoundingClientRect().height
 );
@@ -67,18 +68,23 @@ function paint() {
   cardText.inert = !fullyOpen;
   const fold = clamp((p - .07) / .75);
   const side = clamp((p - .22) / .76);
+  // Fade the right flap to zero before its back face can become visible.
+  const rightFlapLimit = 89;
+  const rightFlapAngle = Math.min(side * 110, rightFlapLimit);
+  const rightFlapOpacity = clamp((rightFlapLimit - rightFlapAngle) / 10);
   const transforms = [
     'rotateX(' + fold * 111 + 'deg)',
     'rotateX(' + (-fold * 111) + 'deg)',
     'rotateY(' + (-side * 110) + 'deg)',
-    'rotateY(' + side * 110 + 'deg)'
+    'rotateY(' + rightFlapAngle + 'deg)'
   ];
 
   layers.forEach((el, i) => {
     const progress = i < 2 ? fold : side;
     el.style.transform = reduced.matches ? 'none' : transforms[i];
     el.style.visibility = fullyOpen ? 'hidden' : 'visible';
-    el.style.opacity = reduced.matches ? 1 - progress : clamp((1 - progress) / .23);
+    const opacity = i === 3 ? rightFlapOpacity : clamp((1 - progress) / .23);
+    el.style.opacity = reduced.matches ? 1 - progress : opacity;
   });
 
   cardText.style.opacity = clamp((p - .52) / .48);
@@ -440,15 +446,39 @@ function waitForImage(image) {
   });
 }
 
-// Every visible cover layer must be ready before the first envelope frame.
-async function initializePlayback() {
+async function sharpenEnvelope(previews) {
+  const fullSizeImages = previews.map(preview => {
+    const image = preview.cloneNode(false);
+    image.src = preview.dataset.fullSrc;
+    image.removeAttribute('data-full-src');
+    return image;
+  });
+
   try {
-    await Promise.all(all('.envelope img, .seal > img').map(waitForImage));
+    await Promise.all(fullSizeImages.map(waitForImage));
   } catch {
-    // Guests can still read the invitation when a cover image is unavailable.
-    intro.setAttribute('data-envelope-unavailable', '');
-    setPhase('manual');
-    stopPlayback();
+    // Keep the complete embedded cover if any full-size image fails.
+    return false;
+  }
+
+  previews.forEach((preview, index) => preview.replaceWith(fullSizeImages[index]));
+  flapNames.forEach((name, index) => { layers[index] = $('.flap.' + name); });
+  paint();
+  return true;
+}
+
+// The first cover frame uses small images included in the HTML itself.
+async function initializePlayback() {
+  const previews = all('.envelope img[data-full-src], .seal > img[data-full-src]');
+  const fullSizeReady = sharpenEnvelope(previews);
+  try {
+    await Promise.all(previews.map(waitForImage));
+  } catch {
+    if (!(await fullSizeReady)) {
+      intro.setAttribute('data-envelope-unavailable', '');
+      setPhase('manual');
+      stopPlayback();
+    }
   }
 
   ready = true;
