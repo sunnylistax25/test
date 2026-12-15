@@ -15,6 +15,45 @@ const reducedAutoOpenDelayMs = 1850;
 
 const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
+const weddingMusic = $('#wedding-music');
+const musicToggle = $('#music-toggle');
+let musicOffered = false;
+
+function updateMusicButton() {
+  const audible = !weddingMusic.paused && !weddingMusic.muted;
+  musicToggle.dataset.sound = audible ? 'on' : 'off';
+  const label = audible ? 'Mute wedding music'
+    : weddingMusic.paused ? 'Play wedding music' : 'Unmute wedding music';
+  musicToggle.setAttribute('aria-label', label);
+  musicToggle.title = label;
+}
+
+function playWeddingMusic() {
+  weddingMusic.play().catch(updateMusicButton);
+}
+
+if (weddingMusic && musicToggle) {
+  for (const event of ['playing', 'pause', 'volumechange', 'error']) {
+    weddingMusic.addEventListener(event, updateMusicButton);
+  }
+  musicToggle.addEventListener('click', () => {
+    if (weddingMusic.paused) {
+      weddingMusic.muted = false;
+      playWeddingMusic();
+    } else {
+      weddingMusic.muted = !weddingMusic.muted;
+      updateMusicButton();
+    }
+  });
+}
+
+function offerMusicAfterOpening() {
+  if (musicOffered || !weddingMusic || !musicToggle) return;
+  musicOffered = true;
+  musicToggle.hidden = false;
+  playWeddingMusic();
+}
+
 const date = new Date(c.date);
 const formatted = options => date.toLocaleString('en-US', { ...options, timeZone: c.timeZone });
 const pair = c.shortNames.join(' & ');
@@ -92,6 +131,7 @@ function paint() {
   cover.style.opacity = clamp(1 - p * 4);
   cover.inert = p > .25;
   cover.style.visibility = fullyOpen ? 'hidden' : 'visible';
+  if (fullyOpen) offerMusicAfterOpening();
 }
 let queued = false;
 function schedule() {
