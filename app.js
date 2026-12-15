@@ -21,10 +21,11 @@ let musicOffered = false;
 
 function updateMusicButton() {
   if (!musicOffered) return;
+
   const audible = !weddingMusic.paused && !weddingMusic.muted;
-  musicToggle.dataset.sound = weddingMusic.paused ? 'ready' : audible ? 'on' : 'off';
-  const label = audible ? 'Mute wedding music'
-    : weddingMusic.paused ? 'Play wedding music' : 'Unmute wedding music';
+  const label = audible ? 'Mute wedding music' : 'Unmute wedding music';
+
+  musicToggle.dataset.sound = audible ? 'on' : 'off';
   musicToggle.setAttribute('aria-label', label);
   musicToggle.title = label;
   musicToggle.hidden = false;
@@ -106,6 +107,7 @@ function paint() {
   const remaining = cardPosition() - window.scrollY;
   const p = remaining <= 1 ? 1 : clamp(-intro.getBoundingClientRect().top / Math.max(1, openDistance()));
   const fullyOpen = p >= 1;
+  document.body.classList.toggle('invitation-card-open', fullyOpen);
   cardText.inert = !fullyOpen;
   const fold = clamp((p - .07) / .75);
   const side = clamp((p - .22) / .76);
