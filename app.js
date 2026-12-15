@@ -21,11 +21,9 @@ let musicOffered = false;
 
 function updateMusicButton() {
   if (!musicOffered) return;
-
   const audible = !weddingMusic.paused && !weddingMusic.muted;
-  const label = audible ? 'Mute wedding music' : 'Unmute wedding music';
-
   musicToggle.dataset.sound = audible ? 'on' : 'off';
+  const label = audible ? 'Mute wedding music' : 'Unmute wedding music';
   musicToggle.setAttribute('aria-label', label);
   musicToggle.title = label;
   musicToggle.hidden = false;
@@ -301,6 +299,14 @@ function scrollImmediately(top) {
 function renderControls() {
   const active = currentPage();
   controls.hidden = active === 0;
+  if (musicToggle) {
+    const parent = active === 2 ? controls : document.body;
+    if (musicToggle.parentNode !== parent) {
+      const focused = document.activeElement === musicToggle;
+      parent.append(musicToggle);
+      if (focused && active !== 0) musicToggle.focus({ preventScroll: true });
+    }
+  }
   if (active === 0) return;
 
   let progress = 0;
