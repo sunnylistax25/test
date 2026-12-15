@@ -144,9 +144,7 @@ button:focus-visible {
   height: auto;
   margin-inline: auto;
   clip-path: inset(40% 42% 39% 42%);
-  filter: sepia(.22) saturate(.9) contrast(1.08)
-    drop-shadow(.75px 0 0 rgba(151, 106, 43, .65))
-    drop-shadow(-.75px 0 0 rgba(151, 106, 43, .65));
+  filter: sepia(.2) saturate(1.05) brightness(.84) contrast(1.18);
 }
 
 .card .wedding-names + .wedding-family {
@@ -754,6 +752,7 @@ html.envelope-pending .pages {
   height: 100%;
   background: url("assets/embossed-names.webp")
               center / 100% 100% no-repeat;
+  filter: sepia(.2) saturate(1.05) brightness(.84) contrast(1.18);
 }
 
 /* Bonny moves up */
