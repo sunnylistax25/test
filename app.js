@@ -53,44 +53,41 @@ const clamp = n => Math.max(0, Math.min(1, n));
 const intro = $('.intro');
 const stage = $('.stage');
 const cover = $('.cover');
-const layers = ['top', 'bottom', 'left', 'right'].map(n => $('.flap.' + n));
-// One layout read per call instead of several.
-function introMetrics() {
-  const box = intro.getBoundingClientRect();
-  return { top: box.top, open: Math.max(0, box.height - stage.getBoundingClientRect().height) };
-}
-const openDistance = () => introMetrics().open;
-const cardPosition = () => { const m = introMetrics(); return window.scrollY + m.top + m.open; };
+const flapNames = ['top', 'bottom', 'left', 'right'];
+const layers = flapNames.map(name => $('.flap.' + name));
+const openDistance = () => Math.max(0,
+  intro.getBoundingClientRect().height - stage.getBoundingClientRect().height
+);
+const cardPosition = () => window.scrollY + intro.getBoundingClientRect().top + openDistance();
 const cardText = $('.card > div');
 const seal = $('.seal');
 function paint() {
-  const m = introMetrics();
-  const remaining = m.top + m.open;
-  const p = remaining <= 1 ? 1 : clamp(-m.top / Math.max(1, m.open));
+  const remaining = cardPosition() - window.scrollY;
+  const p = remaining <= 1 ? 1 : clamp(-intro.getBoundingClientRect().top / Math.max(1, openDistance()));
   const fullyOpen = p >= 1;
   cardText.inert = !fullyOpen;
   const fold = clamp((p - .07) / .75);
-const side = clamp((p - .22) / .76);
-const rightFlapLimit = 89;
-const rightFlapAngle = Math.min(side * 110, rightFlapLimit);
-const rightFlapOpacity = clamp((rightFlapLimit - rightFlapAngle) / 10);
+  const side = clamp((p - .22) / .76);
+  // Fade the right flap to zero before its back face can become visible.
+  const rightFlapLimit = 89;
+  const rightFlapAngle = Math.min(side * 110, rightFlapLimit);
+  const rightFlapOpacity = clamp((rightFlapLimit - rightFlapAngle) / 10);
+  const transforms = [
+    'rotateX(' + fold * 111 + 'deg)',
+    'rotateX(' + (-fold * 111) + 'deg)',
+    'rotateY(' + (-side * 110) + 'deg)',
+    'rotateY(' + rightFlapAngle + 'deg)'
+  ];
 
-const transforms = [
-  `rotateX(${fold * 111}deg)`,
-  `rotateX(${-fold * 111}deg)`,
-  `rotateY(${-side * 110}deg)`,
-  `rotateY(${rightFlapAngle}deg)`
-];
+  layers.forEach((el, i) => {
+    const progress = i < 2 ? fold : side;
+    el.style.transform = reduced.matches ? 'none' : transforms[i];
+    el.style.visibility = fullyOpen ? 'hidden' : 'visible';
+    const opacity = i === 3 ? rightFlapOpacity : clamp((1 - progress) / .23);
+    el.style.opacity = reduced.matches ? 1 - progress : opacity;
+  });
 
-layers.forEach((el, i) => {
-  const progress = i < 2 ? fold : side;
-  const opacity = i === 3 ? rightFlapOpacity : clamp((1 - progress) / .23);
-  el.style.transform = reduced.matches ? 'none' : transforms[i];
-  el.style.visibility = fullyOpen ? 'hidden' : 'visible';
-  el.style.opacity = reduced.matches ? 1 - progress : opacity;
-});
-
-  cardText.style.opacity = Math.max(.001, clamp((p - .52) / .48));
+  cardText.style.opacity = clamp((p - .52) / .48);
   seal.style.transform = 'translate(-50%, -50%) scale(' + (1 + (reduced.matches ? 0 : p * .45)) + ')';
   cover.style.opacity = clamp(1 - p * 4);
   cover.inert = p > .25;
@@ -105,11 +102,28 @@ function schedule() {
     paint();
   });
 }
-addEventListener('scroll', () => { if (!isDriven()) schedule(); }, { passive: true });
+addEventListener('scroll', schedule, { passive: true });
 addEventListener('resize', schedule);
 reduced.addEventListener('change', schedule);
-// Show the envelope at once; only the autoplay waits for the artwork.
-paint();
+
+// Track the visible area while phone browser bars expand or collapse.
+const stageViewport = window.visualViewport;
+const touchViewport = matchMedia('(hover: none) and (pointer: coarse)');
+function syncStageHeight() {
+  if (!touchViewport.matches) {
+    intro.style.removeProperty('--visible-stage-height');
+    return;
+  }
+  if (Math.abs(stageViewport.scale - 1) >= .01 || stageViewport.height <= 0) return;
+  intro.style.setProperty('--visible-stage-height', Math.ceil(stageViewport.height) + 'px');
+  schedule();
+}
+
+if (stageViewport) {
+  syncStageHeight();
+  stageViewport.addEventListener('resize', syncStageHeight);
+  touchViewport.addEventListener('change', syncStageHeight);
+}
 
 // 3. Responsive venue fit
 const venueSection = $('.ceremony');
@@ -173,9 +187,6 @@ if (venueArch) {
 const glow = seal.querySelector('.seal-flower');
 const controls = document.createElement('nav');
 controls.className = 'inv-progress';
-// Hidden from the start: the dock only belongs to page 2 onward, and
-// renderControls() reveals it once the invitation card is reached.
-controls.hidden = true;
 controls.setAttribute('aria-label', 'Invitation playback and navigation');
 controls.innerHTML = `
   <div class="inv-progress-track" role="group" aria-label="Invitation pages">
@@ -225,13 +236,6 @@ let ready = false;
 let frameId = null;
 let lastTime = null;
 let interacted = false;
-let warmedUp = false; // card, names and fonts decoded; checked before the flaps move
-
-// While tick() is animating the scroll it already calls paint() and
-// renderControls() each frame; the scroll events it causes need not repeat them.
-function isDriven() {
-  return playing && frameId !== null && ['unfold', 'roll', 'seek'].includes(phase.name);
-}
 
 function setPhase(name, duration = 0, extra = {}) {
   phase = { name, elapsed: 0, duration, from: window.scrollY, ...extra };
@@ -302,9 +306,6 @@ function advancePhase() {
       setPhase('glow', glowDuration(), { unfoldMs: autoUnfoldMs });
       break;
     case 'glow':
-      // The glow gives the card artwork time to finish warming up. In the rare
-      // case it has not, hold here (seal fully lit) rather than stutter.
-      if (!warmedUp) break;
       if (glow) glow.style.opacity = '1';
       seal.classList.add('lit');
       setPhase('unfold', motionDuration(phase.unfoldMs ?? autoUnfoldMs));
@@ -447,7 +448,7 @@ function manualNavigation(event) {
   window.addEventListener(type, manualNavigation, { passive: true })
 );
 
-window.addEventListener('scroll', () => { if (!isDriven()) renderControls(); }, { passive: true });
+window.addEventListener('scroll', renderControls, { passive: true });
 window.addEventListener('resize', renderControls);
 window.visualViewport?.addEventListener('resize', renderControls);
 
@@ -464,51 +465,40 @@ function waitForImage(image) {
   });
 }
 
-const withTimeout = (promise, ms) =>
-  Promise.race([promise, new Promise(resolve => setTimeout(resolve, ms))]);
-
-// Decode artwork up front. Hidden or off-screen images are otherwise decoded
-// the first time they appear, which causes a hitch mid-animation.
-const warmImage = src => {
-  const image = new Image();
-  image.decoding = 'async';
-  image.src = src;
-  return (image.decode ? image.decode() : Promise.resolve()).catch(() => {});
-};
-
-// Web fonts swapping in during the opening re-lay-out the card text.
-function fontsSettled() {
-  const link = $('link[href*="fonts.googleapis.com"]');
-  const sheet = !link || link.media === 'all'
-    ? Promise.resolve()
-    : new Promise(resolve => link.addEventListener('load', resolve, { once: true }));
-  return sheet
-    .then(() => Promise.all(['400 1em Lora', 'italic 400 1em Lora', '700 1em Lora']
-      .map(font => document.fonts.load(font))))
-    .catch(() => {});
-}
-
-// Every visible cover layer must be ready before the first envelope frame.
-async function initializePlayback() {
-  const envelopeReady = Promise.all(all('.envelope img, .seal > img').map(waitForImage));
-  const warmups = Promise.all([
-    warmImage('assets/card.webp'),
-    warmImage('assets/paper.webp'),
-    warmImage('assets/embossed-names.webp'),
-    fontsSettled()
-  ]);
+async function sharpenEnvelope(previews) {
+  const fullSizeImages = previews.map(preview => {
+    const image = preview.cloneNode(false);
+    image.src = preview.dataset.fullSrc;
+    image.removeAttribute('data-full-src');
+    return image;
+  });
 
   try {
-    await envelopeReady;
+    await Promise.all(fullSizeImages.map(waitForImage));
   } catch {
-    // Guests can still read the invitation when a cover image is unavailable.
-    intro.setAttribute('data-envelope-unavailable', '');
-    setPhase('manual');
-    stopPlayback();
+    // Keep the complete embedded cover if any full-size image fails.
+    return false;
   }
 
-  // Warm-up runs during the wait and the glow instead of delaying them.
-  withTimeout(warmups, 3000).then(() => { warmedUp = true; });
+  previews.forEach((preview, index) => preview.replaceWith(fullSizeImages[index]));
+  flapNames.forEach((name, index) => { layers[index] = $('.flap.' + name); });
+  paint();
+  return true;
+}
+
+// The first cover frame uses small images included in the HTML itself.
+async function initializePlayback() {
+  const previews = all('.envelope img[data-full-src], .seal > img[data-full-src]');
+  const fullSizeReady = sharpenEnvelope(previews);
+  try {
+    await Promise.all(previews.map(waitForImage));
+  } catch {
+    if (!(await fullSizeReady)) {
+      intro.setAttribute('data-envelope-unavailable', '');
+      setPhase('manual');
+      stopPlayback();
+    }
+  }
 
   ready = true;
   if (!interacted && playing) {
@@ -517,13 +507,8 @@ async function initializePlayback() {
   }
   paint();
   stage.removeAttribute('data-envelope-loading');
-  document.documentElement.classList.remove('envelope-pending');
   renderControls();
   requestTick();
-
-  // Warm the venue page quietly once the cover is showing.
-  (window.requestIdleCallback || (fn => setTimeout(fn, 800)))(() =>
-    ['assets/arch.webp', 'assets/venue-qr-transparent.png', 'assets/wedding-flourish.svg'].forEach(warmImage));
 }
 
 initializePlayback();

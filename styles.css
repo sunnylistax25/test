@@ -794,3 +794,7 @@ html.envelope-pending .pages {
     background: #f7ead5;
   }
 }
+@supports (height: 100dvh) {
+  .stage { height: var(--visible-stage-height, 100dvh); }
+  .intro { height: calc(var(--visible-stage-height, 100dvh) + 95svh); }
+}
