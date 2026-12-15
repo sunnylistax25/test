@@ -47,7 +47,7 @@ if (weddingMusic && musicToggle) {
   });
 }
 
-function offerMusicAfterOpening() {
+function offerWeddingMusic() {
   if (musicOffered || !weddingMusic || !musicToggle) return;
   musicOffered = true;
   musicToggle.hidden = false;
@@ -131,7 +131,7 @@ function paint() {
   cover.style.opacity = clamp(1 - p * 4);
   cover.inert = p > .25;
   cover.style.visibility = fullyOpen ? 'hidden' : 'visible';
-  if (fullyOpen) offerMusicAfterOpening();
+  if (fullyOpen) offerWeddingMusic();
 }
 let queued = false;
 function schedule() {
@@ -464,6 +464,8 @@ nextButton.addEventListener('click', () => {
 
 seal.addEventListener('click', () => {
   if (currentPage() !== 0) return;
+  // Start directly from the seal tap so mobile browsers can allow sound.
+  offerWeddingMusic();
   interacted = true;
   ready = true;
   if (phase.name === 'glow' || phase.name === 'unfold') {
@@ -487,6 +489,47 @@ function manualNavigation(event) {
 ['wheel', 'touchmove', 'keydown'].forEach(type =>
   window.addEventListener(type, manualNavigation, { passive: true })
 );
+
+// Finish a forward swipe that stops with most of the venue already in view.
+let venueSettleTimer;
+let lastScrollY = window.scrollY;
+let towardVenue = false;
+let touchInProgress = false;
+
+function scheduleVenueSettle() {
+  clearTimeout(venueSettleTimer);
+  if (!touchViewport.matches || touchInProgress || !towardVenue || playing || phase.name !== 'manual') return;
+
+  venueSettleTimer = setTimeout(() => {
+    if (playing || phase.name !== 'manual') return;
+    if (stageViewport && Math.abs(stageViewport.scale - 1) >= .01) return;
+    const visibleHeight = stageViewport?.height || window.innerHeight;
+    const distance = venueDestination() - window.scrollY;
+    if (distance <= 2 || distance > visibleHeight / 2) return;
+
+    fitVenueToScreen();
+    window.scrollTo({ top: venueDestination(), behavior: reduced.matches ? 'instant' : 'smooth' });
+  }, 180);
+}
+
+window.addEventListener('touchstart', () => {
+  touchInProgress = true;
+  clearTimeout(venueSettleTimer);
+}, { passive: true });
+
+function releaseTouch(event) {
+  touchInProgress = event.touches.length > 0;
+  scheduleVenueSettle();
+}
+
+window.addEventListener('touchend', releaseTouch, { passive: true });
+window.addEventListener('touchcancel', releaseTouch, { passive: true });
+window.addEventListener('scroll', () => {
+  const y = window.scrollY;
+  if (y !== lastScrollY) towardVenue = y > lastScrollY;
+  lastScrollY = y;
+  scheduleVenueSettle();
+}, { passive: true });
 
 window.addEventListener('scroll', renderControls, { passive: true });
 window.addEventListener('resize', renderControls);
