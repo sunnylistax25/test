@@ -28,7 +28,9 @@
   box-shadow: 0 2px 7px rgba(121, 83, 32, .16);
 }
 
-#music-toggle[data-sound="off"] .music-waves,
-#music-toggle[data-sound="on"] .music-slash {
+#music-toggle[data-sound="ready"] .music-speaker,
+#music-toggle:not([data-sound="on"]) .music-waves,
+#music-toggle:not([data-sound="off"]) .music-slash,
+#music-toggle:not([data-sound="ready"]) .music-play {
   display: none;
 }

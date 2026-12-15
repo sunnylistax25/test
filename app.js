@@ -20,16 +20,18 @@ const musicToggle = $('#music-toggle');
 let musicOffered = false;
 
 function updateMusicButton() {
+  if (!musicOffered) return;
   const audible = !weddingMusic.paused && !weddingMusic.muted;
-  musicToggle.dataset.sound = audible ? 'on' : 'off';
+  musicToggle.dataset.sound = weddingMusic.paused ? 'ready' : audible ? 'on' : 'off';
   const label = audible ? 'Mute wedding music'
     : weddingMusic.paused ? 'Play wedding music' : 'Unmute wedding music';
   musicToggle.setAttribute('aria-label', label);
   musicToggle.title = label;
+  musicToggle.hidden = false;
 }
 
 function playWeddingMusic() {
-  weddingMusic.play().catch(updateMusicButton);
+  weddingMusic.play().then(updateMusicButton, updateMusicButton);
 }
 
 if (weddingMusic && musicToggle) {
@@ -50,7 +52,7 @@ if (weddingMusic && musicToggle) {
 function offerWeddingMusic() {
   if (musicOffered || !weddingMusic || !musicToggle) return;
   musicOffered = true;
-  musicToggle.hidden = false;
+  weddingMusic.muted = false;
   playWeddingMusic();
 }
 
@@ -179,7 +181,7 @@ function fitVenueToScreen() {
   const viewport = window.visualViewport;
   // Keep browser zoom available for guests. Only fit at the normal page scale.
   const visibleHeight = viewport && Math.abs(viewport.scale - 1) < 0.01
-    ? Math.min(layoutHeight, viewport.height)
+    ? (touchViewport.matches ? viewport.height : Math.min(layoutHeight, viewport.height))
     : layoutHeight;
   const style = getComputedStyle(venueSection);
   const paddingTop = parseFloat(style.paddingTop) || 0;
@@ -192,7 +194,11 @@ function fitVenueToScreen() {
   const scale = Math.min(1, available / naturalHeight);
   const scaledHeight = naturalHeight * scale;
 
-  venueSection.style.setProperty('--venue-layout-height', layoutHeight + 'px');
+  // During toolbar transitions the browser can report two different heights.
+  const venueHeight = touchViewport.matches
+    ? Math.ceil(Math.max(layoutHeight, window.innerHeight || 0, visibleHeight))
+    : layoutHeight;
+  venueSection.style.setProperty('--venue-layout-height', venueHeight + 'px');
   venueArch.style.setProperty('--venue-scale', scale);
   venueFrame.style.height = Math.ceil(scaledHeight) + 'px';
   venueFrame.style.marginTop = Math.max(0, (available - scaledHeight) / 2) + 'px';
@@ -334,6 +340,7 @@ function requestTick() {
 }
 
 function startPlayback() {
+  venuePinned = false;
   playing = true;
   lastTime = null;
   renderControls();
@@ -464,8 +471,6 @@ nextButton.addEventListener('click', () => {
 
 seal.addEventListener('click', () => {
   if (currentPage() !== 0) return;
-  // Start directly from the seal tap so mobile browsers can allow sound.
-  offerWeddingMusic();
   interacted = true;
   ready = true;
   if (phase.name === 'glow' || phase.name === 'unfold') {
@@ -480,6 +485,7 @@ function manualNavigation(event) {
   if (event.target?.closest?.('.inv-progress')) return;
   if (event.type === 'wheel' && event.ctrlKey) return;
   if (event.type === 'keydown' && !['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' '].includes(event.key)) return;
+  venuePinned = false;
   interacted = true;
   clearGlow();
   setPhase('manual');
@@ -495,25 +501,36 @@ let venueSettleTimer;
 let lastScrollY = window.scrollY;
 let towardVenue = false;
 let touchInProgress = false;
+let venuePinned = false;
 
-function scheduleVenueSettle() {
+function scheduleVenueSettle(viewportChanged = false) {
   clearTimeout(venueSettleTimer);
-  if (!touchViewport.matches || touchInProgress || !towardVenue || playing || phase.name !== 'manual') return;
+  if (!touchViewport.matches || touchInProgress || playing || phase.name !== 'manual') return;
+  if (!towardVenue && !venuePinned) return;
 
   venueSettleTimer = setTimeout(() => {
     if (playing || phase.name !== 'manual') return;
     if (stageViewport && Math.abs(stageViewport.scale - 1) >= .01) return;
     const visibleHeight = stageViewport?.height || window.innerHeight;
-    const distance = venueDestination() - window.scrollY;
-    if (distance <= 2 || distance > visibleHeight / 2) return;
+    const gap = venueSection.getBoundingClientRect().top;
+    if (!venuePinned && (gap < -2 || gap > visibleHeight / 2)) return;
+
+    // Keep the venue selected if the browser moves its boundary after the swipe.
+    venuePinned = true;
 
     fitVenueToScreen();
-    window.scrollTo({ top: venueDestination(), behavior: reduced.matches ? 'instant' : 'smooth' });
+    const destination = venueDestination();
+    if (Math.abs(window.scrollY - destination) <= 1) return;
+    window.scrollTo({
+      top: destination,
+      behavior: reduced.matches || viewportChanged ? 'instant' : 'smooth'
+    });
   }, 180);
 }
 
 window.addEventListener('touchstart', () => {
   touchInProgress = true;
+  venuePinned = false;
   clearTimeout(venueSettleTimer);
 }, { passive: true });
 
@@ -534,6 +551,8 @@ window.addEventListener('scroll', () => {
 window.addEventListener('scroll', renderControls, { passive: true });
 window.addEventListener('resize', renderControls);
 window.visualViewport?.addEventListener('resize', renderControls);
+window.visualViewport?.addEventListener('resize', () => scheduleVenueSettle(true));
+window.addEventListener('resize', () => scheduleVenueSettle(true));
 
 function waitForImage(image) {
   if (typeof image.decode === 'function') return image.decode();
