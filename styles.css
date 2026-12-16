@@ -798,3 +798,12 @@ html.envelope-pending .pages {
   .stage { height: var(--visible-stage-height, 100dvh); }
   .intro { height: calc(var(--visible-stage-height, 100dvh) + 95svh); }
 }
+html:has(.stage[data-envelope-loading]),
+html:has(.stage[data-envelope-loading]) body,
+.stage[data-envelope-loading] {
+  background: #fff;
+}
+.seal,
+#music-toggle {
+  -webkit-tap-highlight-color: transparent;
+}
